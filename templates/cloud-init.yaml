@@ -1,0 +1,53 @@
+#cloud-config
+users:
+  - name: tips
+    groups: sudo
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    ssh_authorized_keys:
+      - ${ssh_public_key}
+    lock_passwd: true
+
+# Disable password authentication for root
+disable_root: true
+
+# Enable password authentication (optional, for initial setup)
+ssh_pwauth: false
+
+# Update system on first boot
+package_update: true
+package_upgrade: true
+
+# Install essential packages
+packages:
+  - curl
+  - wget
+  - vim
+  - git
+  - net-tools
+  - openssh-server
+  - ca-certificates
+  - gnupg
+  - lsb-release
+
+# Write files
+write_files:
+  - path: /etc/hostname
+    content: ${hostname}
+    permissions: '0644'
+  - path: /etc/hosts
+    content: |
+      127.0.0.1 localhost
+      127.0.0.1 ${hostname}
+      ${hostname}
+    permissions: '0644'
+
+# Run commands on first boot
+runcmd:
+  - systemctl enable ssh
+  - systemctl start ssh
+  - echo "Cloud-init completed for ${hostname}" >> /var/log/cloud-init-complete.log
+
+# Final message
+final_message: "Cloud-init completed for ${hostname} at $timestamp"
+

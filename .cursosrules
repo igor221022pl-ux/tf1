@@ -1,0 +1,142 @@
+# HomeLab1 Project Rules for Cursor AI
+
+## Project Overview
+HomeLab1 is a Home Laboratory project for building a testing environment with Kubernetes cluster deployed on Proxmox using OpenTofu.
+
+The project automates the creation of:
+- 1 Kubernetes Control Plane node (k8s-control-plane)
+- 2 Kubernetes Worker nodes (k8s-worker-1, k8s-worker-2)
+
+Each VM configuration:
+- 2 CPUs
+- 8GB RAM
+- 40GB disk
+- Ubuntu 24.04 LTS
+- User: tips (with SSH key access and passwordless sudo)
+
+## Project Structure
+```
+tf1/
+├── main.tf                    # Proxmox provider configuration
+├── variables.tf               # Project variables
+├── outputs.tf                 # Project outputs (IPs, SSH commands, etc.)
+├── vm-control-plane.tf        # Control plane VM resource
+├── vm-worker-nodes.tf         # Worker nodes VM resources
+├── templates/
+│   └── cloud-init.yaml        # Cloud-init configuration template
+├── scripts/
+│   ├── common.sh              # Common functions (logging, checks)
+│   ├── install-k8s.sh         # Kubernetes installation script
+│   ├── init-control-plane.sh  # Control plane initialization
+│   ├── join-worker.sh         # Worker node join script
+│   └── setup-user-tips.sh      # User setup script
+└── README.md                  # Project documentation
+```
+
+## Code Style Guidelines
+
+### Terraform/OpenTofu
+- Use HCL2 syntax
+- Follow Terraform best practices
+- Use variables for all configurable values
+- Use locals for computed values
+- Use templatefile() for template rendering
+- Add lifecycle blocks where needed (e.g., ignore_changes for disk file_id)
+
+### Shell Scripts
+- Use `#!/bin/bash` shebang
+- Set `set -euo pipefail` for error handling
+- Source common.sh for shared functions
+- Use logging functions (log_info, log_warn, log_error)
+- Check for root access when needed
+- Make scripts executable (chmod +x)
+
+### File Naming
+- Terraform files: kebab-case (e.g., `vm-control-plane.tf`)
+- Scripts: kebab-case with `.sh` extension
+- Templates: kebab-case with appropriate extension
+
+## Common Tasks
+
+### Infrastructure Management
+- Create/update VMs: Modify `vm-control-plane.tf` or `vm-worker-nodes.tf`
+- Change VM resources: Edit CPU, memory, disk in VM resources
+- Update cloud-init: Modify `templates/cloud-init.yaml`
+- Add variables: Add to `variables.tf` and use in resources
+
+### Kubernetes Operations
+- Install K8s: Run `scripts/install-k8s.sh` on all nodes
+- Initialize cluster: Run `scripts/init-control-plane.sh` on control plane
+- Join workers: Run `scripts/join-worker.sh` with join command on workers
+- Update K8s version: Modify repository URL in `scripts/common.sh`
+
+### User Management
+- Configure user tips: Handled by cloud-init, or run `scripts/setup-user-tips.sh`
+- SSH keys: Configured via `ssh_public_key` variable in cloud-init
+
+## Key Components
+
+### Proxmox Provider
+- Provider: `bpg/proxmox` (version ~> 2.0)
+- Authentication: API Token (token_id + token_secret)
+- Resources: `proxmox_virtual_environment_vm`, `proxmox_virtual_environment_file`
+
+### Cloud-init
+- Template: `templates/cloud-init.yaml`
+- Variables: `ssh_public_key`, `hostname`
+- Features: User creation, SSH keys, package installation, hostname setup
+
+### Kubernetes
+- Version: Latest stable (v1.28 repository)
+- Container Runtime: containerd
+- CNI Plugin: Calico
+- Installation: Via scripts in `scripts/` directory
+
+## Variables
+
+Key variables (see `variables.tf` for full list):
+- `proxmox_api_url` - Proxmox API endpoint
+- `proxmox_api_token_id` - API token ID
+- `proxmox_api_token_secret` - API token secret
+- `proxmox_node` - Proxmox node name
+- `proxmox_storage` - Storage for VM disks
+- `vm_network_bridge` - Network bridge (default: vmbr0)
+- `ssh_public_key` - SSH public key for user tips
+- `vm_template` - VM template name (default: ubuntu-24.04-cloudinit)
+
+## Workflow
+
+1. **Initialize**: `tofu init`
+2. **Plan**: `tofu plan`
+3. **Apply**: `tofu apply` (creates VMs)
+4. **Wait**: For cloud-init to complete
+5. **Install K8s**: Run `install-k8s.sh` on all nodes
+6. **Init cluster**: Run `init-control-plane.sh` on control plane
+7. **Join workers**: Run `join-worker.sh` on each worker
+
+## Important Notes
+
+- **OpenTofu project**: Compatible with Terraform
+- **VM Template**: Requires Ubuntu 24.04 LTS cloud-init template in Proxmox
+- **Network**: VMs use DHCP by default
+- **User**: All VMs have user `tips` with SSH key and sudo access
+- **Kubernetes**: Latest stable version, Calico CNI
+- **Scripts**: Require root/sudo access
+- **Lifecycle**: Disk file_id changes are ignored (prevents recreation on template updates)
+
+## Troubleshooting
+
+- VM not starting: Check Proxmox logs, verify template exists
+- Cloud-init fails: Check `/var/log/cloud-init.log` on VM
+- K8s installation fails: Verify swap is disabled, kernel modules loaded
+- Workers not joining: Check join token validity, network connectivity
+- kubectl not working: Verify kubeconfig path and permissions
+
+## Outputs
+
+After applying, use `tofu output` to get:
+- `control_plane_ip` - Control plane IP address
+- `worker_node_ips` - Worker node IP addresses
+- `control_plane_ssh_command` - SSH command for control plane
+- `worker_node_ssh_commands` - SSH commands for workers
+- `kubeconfig_download_command` - Command to download kubeconfig
